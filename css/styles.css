@@ -666,6 +666,26 @@ body, html {
     cursor: pointer;
 }
 
+.btn-danger {
+    background: var(--accent-red);
+    color: #ffffff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.btn-danger:hover {
+    background: #e03747;
+}
+
 /* Modals */
 .modal-backdrop {
     position: fixed;

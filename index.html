@@ -402,6 +402,25 @@
         </div>
     </div>
 
+    <!-- Clear Task Confirmation Modal -->
+    <div class="modal-backdrop" id="modal-confirm-clear">
+        <div class="modal-dialog" style="max-width: 360px;">
+            <div class="modal-header">
+                <h3>🗑️ Clear Current Task?</h3>
+                <button class="icon-btn" id="btn-close-confirm-clear">✕</button>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-clear-message" style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+                    Are you sure you want to remove all turnpoints from the current task?
+                </p>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn-secondary" id="btn-cancel-clear-task" style="flex: 1;">Cancel</button>
+                    <button class="btn-danger" id="btn-confirm-clear-task" style="flex: 1;">🗑️ Clear Task</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Vendor Libraries -->
     <script src="lib/leaflet.js"></script>
     <script src="lib/qrcode.min.js"></script>

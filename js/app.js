@@ -183,15 +183,32 @@ class App {
             fileInput.addEventListener('change', (e) => this.handleFileUpload(e));
         }
 
-        // Clear Task Buttons (Top Bar & Bottom Sheet)
+        // Clear Task Buttons (Top Bar & Bottom Sheet) -> Confirmation Modal
         const btnClearTask = document.getElementById('btn-clear-task');
         const btnSheetClearTask = document.getElementById('btn-sheet-clear-task');
+        const modalConfirmClear = document.getElementById('modal-confirm-clear');
+        const btnCloseConfirmClear = document.getElementById('btn-close-confirm-clear');
+        const btnCancelClearTask = document.getElementById('btn-cancel-clear-task');
+        const btnConfirmClearTask = document.getElementById('btn-confirm-clear-task');
+
+        const closeConfirmClearModal = () => {
+            if (modalConfirmClear) modalConfirmClear.style.display = 'none';
+        };
+
         if (btnClearTask) {
-            btnClearTask.addEventListener('click', () => this.clearTask());
+            btnClearTask.addEventListener('click', () => this.promptClearTask());
         }
         if (btnSheetClearTask) {
             btnSheetClearTask.addEventListener('click', (e) => {
                 e.stopPropagation();
+                this.promptClearTask();
+            });
+        }
+        if (btnCloseConfirmClear) btnCloseConfirmClear.addEventListener('click', closeConfirmClearModal);
+        if (btnCancelClearTask) btnCancelClearTask.addEventListener('click', closeConfirmClearModal);
+        if (btnConfirmClearTask) {
+            btnConfirmClearTask.addEventListener('click', () => {
+                closeConfirmClearModal();
                 this.clearTask();
             });
         }
@@ -739,6 +756,25 @@ class App {
                     }
                 }
             }, { passive: true });
+        }
+    }
+
+    promptClearTask() {
+        const count = this.state.turnpoints ? this.state.turnpoints.length : 0;
+        if (count === 0) {
+            this.showToast("Task is already empty");
+            return;
+        }
+
+        const modalConfirmClear = document.getElementById('modal-confirm-clear');
+        const msgEl = document.getElementById('confirm-clear-message');
+        if (msgEl) {
+            msgEl.textContent = `Are you sure you want to remove all ${count} turnpoint${count === 1 ? '' : 's'} from the current task?`;
+        }
+        if (modalConfirmClear) {
+            modalConfirmClear.style.display = 'flex';
+        } else if (window.confirm(`Are you sure you want to clear all ${count} turnpoints?`)) {
+            this.clearTask();
         }
     }
 
