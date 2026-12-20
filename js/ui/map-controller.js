@@ -62,6 +62,8 @@ export class MapController {
         onRemoveWaypointFromTask,
         onSetLaunchWaypoint, 
         onSetGoalWaypoint, 
+        onSetSssWaypoint,
+        onSetEssWaypoint,
         onCutPointSelected, 
         onFreehandStrokeComplete,
         onRemoveTurnpoint,
@@ -73,6 +75,8 @@ export class MapController {
         this.onRemoveWaypointFromTask = onRemoveWaypointFromTask;
         this.onSetLaunchWaypoint = onSetLaunchWaypoint;
         this.onSetGoalWaypoint = onSetGoalWaypoint;
+        this.onSetSssWaypoint = onSetSssWaypoint;
+        this.onSetEssWaypoint = onSetEssWaypoint;
         this.onCutPointSelected = onCutPointSelected;
         this.onFreehandStrokeComplete = onFreehandStrokeComplete;
         this.onRemoveTurnpoint = onRemoveTurnpoint;
@@ -509,6 +513,10 @@ export class MapController {
             <div class="wp-popup-actions">
                 ${isTakeoffEligible ? `<button class="wp-popup-btn wp-btn-launch" id="btn-launch-${wp.id}">🚀 Set as Launch (Start)</button>` : ''}
                 ${isGoalEligible ? `<button class="wp-popup-btn wp-btn-goal" id="btn-goal-${wp.id}">🏁 Set as Goal (End)</button>` : ''}
+                <div class="wp-popup-row">
+                    <button class="wp-popup-btn wp-btn-sss" id="btn-sss-${wp.id}">🚦 Set as SSS</button>
+                    <button class="wp-popup-btn wp-btn-ess" id="btn-ess-${wp.id}">⏱️ Set as ESS</button>
+                </div>
                 <button class="wp-popup-btn wp-btn-add" id="btn-add-wp-${wp.id}">+ Add to Task</button>
                 ${isInTask ? `<button class="wp-popup-btn wp-btn-remove" id="btn-remove-wp-${wp.id}">🗑️ Remove from Task${inTaskMatches.length > 1 ? ` (${inTaskMatches.length})` : ''}</button>` : ''}
             </div>
@@ -536,6 +544,26 @@ export class MapController {
                     }
                 });
             }
+        }
+
+        const btnSss = popupContent.querySelector(`#btn-sss-${wp.id}`);
+        if (btnSss) {
+            btnSss.addEventListener('click', () => {
+                this.map.closePopup();
+                if (this.onSetSssWaypoint) {
+                    this.onSetSssWaypoint(wp);
+                }
+            });
+        }
+
+        const btnEss = popupContent.querySelector(`#btn-ess-${wp.id}`);
+        if (btnEss) {
+            btnEss.addEventListener('click', () => {
+                this.map.closePopup();
+                if (this.onSetEssWaypoint) {
+                    this.onSetEssWaypoint(wp);
+                }
+            });
         }
 
         const btnAdd = popupContent.querySelector(`#btn-add-wp-${wp.id}`);

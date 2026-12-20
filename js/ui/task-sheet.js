@@ -1,4 +1,5 @@
 import { formatRadiusDisplay } from '../geo-math.js';
+import { localTimeToUtcIso, getEffectiveTurnpointAltitude } from '../qr/xctrack-qr.js';
 
 export class TaskSheet {
     constructor({
@@ -263,6 +264,50 @@ export class TaskSheet {
             const code = wp.code || wp.id || '';
             const name = (wp.name && wp.name !== code) ? wp.name : '';
             const isIntermediate = idx > 0 && idx < this.turnpoints.length - 1;
+            const baseElev = Math.round(wp.elev || 0);
+            const effAltM = getEffectiveTurnpointAltitude(tp);
+            const aglOffset = effAltM - baseElev;
+            const sssStartLocal = tp.startTimeLocal || '13:00';
+            const sssStartUtc = localTimeToUtcIso(sssStartLocal);
+            const goalDeadlineLocal = tp.goalDeadlineLocal || '';
+            const goalDeadlineUtc = goalDeadlineLocal ? localTimeToUtcIso(goalDeadlineLocal) : '';
+
+            const sssControlsHtml = tp.type === 'sss' ? `
+                <div class="tp-extra-panel">
+                    <div class="tp-extra-row">
+                        <span class="tp-extra-label">🚦 Start Time (Local)</span>
+                        <div class="tp-extra-inputs">
+                            <input type="time" class="tp-time-input" id="input-sss-time-${idx}" value="${sssStartLocal}">
+                            <span class="tp-utc-pill" id="sss-utc-${idx}">${sssStartUtc || '—'}</span>
+                            <span class="tp-mode-pill">RACE</span>
+                        </div>
+                    </div>
+                </div>
+            ` : '';
+
+            const goalControlsHtml = tp.type === 'goal' ? `
+                <div class="tp-extra-panel">
+                    <div class="tp-extra-row">
+                        <span class="tp-extra-label">🏁 Goal Deadline (Local)</span>
+                        <div class="tp-extra-inputs">
+                            <input type="time" class="tp-time-input" id="input-goal-deadline-${idx}" value="${goalDeadlineLocal}">
+                            <span class="tp-utc-pill" id="goal-deadline-utc-${idx}">${goalDeadlineUtc || 'None'}</span>
+                        </div>
+                    </div>
+                    <div class="tp-extra-row">
+                        <span class="tp-extra-label">⛰️ Elevated Goal <span class="tp-extra-sub">(Base ${baseElev}m)</span></span>
+                        <div class="tp-extra-inputs">
+                            <label class="tp-alt-field">+AGL
+                                <input type="number" class="tp-alt-input" id="input-goal-agl-${idx}" value="${aglOffset}" step="50" title="Meters above goal waypoint elevation">m
+                            </label>
+                            <label class="tp-alt-field">MSL
+                                <input type="number" class="tp-alt-input" id="input-goal-msl-${idx}" value="${effAltM}" step="50" title="Goal finish altitude in meters MSL">m
+                            </label>
+                            <button type="button" class="tp-reset-alt-btn" id="btn-reset-goal-alt-${idx}" title="Reset to ground elevation (${baseElev}m)" ${aglOffset === 0 ? 'style="display:none;"' : ''}>Reset</button>
+                        </div>
+                    </div>
+                </div>
+            ` : '';
 
             card.innerHTML = `
                 <div class="tp-row-main">
@@ -273,7 +318,7 @@ export class TaskSheet {
                                 <span class="tp-code-badge">${code}</span>
                                 ${name ? `<span class="tp-name-text">${name}</span>` : ''}
                             </div>
-                            <div class="tp-meta">Alt: ${wp.elev || 0}m ${tp.locked ? '• 🔒 Locked' : ''}</div>
+                            <div class="tp-meta" id="tp-meta-${idx}">Alt: ${effAltM}m${tp.type === 'goal' && aglOffset !== 0 ? ` (${aglOffset > 0 ? '+' : ''}${aglOffset}m AGL)` : ''} ${tp.locked ? '• 🔒 Locked' : ''}</div>
                         </div>
                     </div>
                     <div class="tp-actions">
@@ -325,6 +370,8 @@ export class TaskSheet {
                     <button type="button" class="radius-step-btn" data-step="-10000" title="Decrease radius by 10 km">-10km</button>
                     <button type="button" class="radius-step-btn" data-step="10000" title="Increase radius by 10 km">+10km</button>
                 </div>
+                ${sssControlsHtml}
+                ${goalControlsHtml}
             `;
 
             // Focus button
@@ -449,6 +496,77 @@ export class TaskSheet {
                     if (this.onUpdateTurnpoint) this.onUpdateTurnpoint(idx, tp);
                 });
             });
+
+            // SSS Start Time (Local -> UTC)
+            const sssTimeInput = card.querySelector(`#input-sss-time-${idx}`);
+            const sssUtcSpan = card.querySelector(`#sss-utc-${idx}`);
+            if (sssTimeInput) {
+                sssTimeInput.addEventListener('input', (e) => {
+                    e.stopPropagation();
+                    tp.startTimeLocal = e.target.value;
+                    if (sssUtcSpan) sssUtcSpan.textContent = localTimeToUtcIso(tp.startTimeLocal) || '—';
+                    if (this.onUpdateTurnpoint) this.onUpdateTurnpoint(idx, tp, { skipSheetRender: true, skipHistory: true });
+                });
+            }
+
+            // Goal Deadline (Local -> UTC)
+            const goalDeadlineInput = card.querySelector(`#input-goal-deadline-${idx}`);
+            const goalDeadlineUtcSpan = card.querySelector(`#goal-deadline-utc-${idx}`);
+            if (goalDeadlineInput) {
+                goalDeadlineInput.addEventListener('input', (e) => {
+                    e.stopPropagation();
+                    tp.goalDeadlineLocal = e.target.value;
+                    if (goalDeadlineUtcSpan) {
+                        goalDeadlineUtcSpan.textContent = tp.goalDeadlineLocal ? localTimeToUtcIso(tp.goalDeadlineLocal) : 'None';
+                    }
+                    if (this.onUpdateTurnpoint) this.onUpdateTurnpoint(idx, tp, { skipSheetRender: true, skipHistory: true });
+                });
+            }
+
+            // Elevated Goal Altitude (+AGL / MSL synced)
+            const goalAglInput = card.querySelector(`#input-goal-agl-${idx}`);
+            const goalMslInput = card.querySelector(`#input-goal-msl-${idx}`);
+            const btnResetAlt = card.querySelector(`#btn-reset-goal-alt-${idx}`);
+            const metaEl = card.querySelector(`#tp-meta-${idx}`);
+
+            const syncGoalAltUI = (newMsl) => {
+                const roundedMsl = Math.round(newMsl);
+                const newAgl = roundedMsl - baseElev;
+                tp.goalAltitudeM = roundedMsl;
+                if (btnResetAlt) btnResetAlt.style.display = newAgl === 0 ? 'none' : 'inline-flex';
+                if (metaEl) {
+                    metaEl.textContent = `Alt: ${roundedMsl}m${newAgl !== 0 ? ` (${newAgl > 0 ? '+' : ''}${newAgl}m AGL)` : ''}${tp.locked ? ' • 🔒 Locked' : ''}`;
+                }
+                if (this.onUpdateTurnpoint) this.onUpdateTurnpoint(idx, tp, { skipSheetRender: true, skipHistory: true });
+            };
+
+            if (goalAglInput) {
+                goalAglInput.addEventListener('input', (e) => {
+                    e.stopPropagation();
+                    const aglVal = parseFloat(e.target.value);
+                    if (isNaN(aglVal)) return;
+                    const newMsl = baseElev + aglVal;
+                    if (goalMslInput) goalMslInput.value = Math.round(newMsl);
+                    syncGoalAltUI(newMsl);
+                });
+            }
+            if (goalMslInput) {
+                goalMslInput.addEventListener('input', (e) => {
+                    e.stopPropagation();
+                    const mslVal = parseFloat(e.target.value);
+                    if (isNaN(mslVal)) return;
+                    if (goalAglInput) goalAglInput.value = Math.round(mslVal - baseElev);
+                    syncGoalAltUI(mslVal);
+                });
+            }
+            if (btnResetAlt) {
+                btnResetAlt.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (goalAglInput) goalAglInput.value = 0;
+                    if (goalMslInput) goalMslInput.value = baseElev;
+                    syncGoalAltUI(baseElev);
+                });
+            }
 
             this.container.appendChild(card);
         });

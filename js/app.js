@@ -58,6 +58,8 @@ class App {
             onRemoveWaypointFromTask: (wp) => this.removeWaypointFromTask(wp),
             onSetLaunchWaypoint: (wp) => this.setLaunchWaypoint(wp),
             onSetGoalWaypoint: (wp) => this.setGoalWaypoint(wp),
+            onSetSssWaypoint: (wp) => this.setSssWaypoint(wp),
+            onSetEssWaypoint: (wp) => this.setEssWaypoint(wp),
             onCutPointSelected: (idx, cutPoint) => this.handleCutPointSelected(idx, cutPoint),
             onFreehandStrokeComplete: (stroke) => this.handleFreehandComplete(stroke),
             onRemoveTurnpoint: (idx) => this.removeTurnpoint(idx),
@@ -68,7 +70,7 @@ class App {
         // Initialize Task Sheet
         this.taskSheet = new TaskSheet({
             containerId: 'turnpoints-container',
-            onUpdateTurnpoint: (idx, tp) => this.updateTurnpoint(idx, tp),
+            onUpdateTurnpoint: (idx, tp, opts) => this.updateTurnpoint(idx, tp, opts),
             onRemoveTurnpoint: (idx) => this.removeTurnpoint(idx),
             onReorderTurnpoints: (fromIdx, toIdx) => this.reorderTurnpoints(fromIdx, toIdx),
             onRandomizeSingleTurnpoint: (idx) => this.runRandomizerSolver(idx),
@@ -545,7 +547,7 @@ class App {
                 if (xcontestStatusBadge) xcontestStatusBadge.textContent = 'Uploading...';
 
                 try {
-                    const result = await uploadTaskToXContest(this.state.turnpoints, { startTime: "12:00:00Z" });
+                    const result = await uploadTaskToXContest(this.state.turnpoints);
                     const code = result.taskCode;
 
                     if (xcontestResultContainer) xcontestResultContainer.style.display = 'block';
@@ -874,6 +876,7 @@ class App {
                     radius: 2000,
                     type: 'sss',
                     direction: 'exit',
+                    startTimeLocal: '13:00',
                     goalType: 'cylinder',
                     locked: false
                 }
@@ -886,6 +889,9 @@ class App {
                 this.state.turnpoints[sssIdx].waypoint = wp;
                 this.state.turnpoints[sssIdx].radius = 2000;
                 this.state.turnpoints[sssIdx].direction = 'exit';
+                if (!this.state.turnpoints[sssIdx].startTimeLocal) {
+                    this.state.turnpoints[sssIdx].startTimeLocal = '13:00';
+                }
             } else if (this.state.turnpoints.length >= 2) {
                 this.state.turnpoints.splice(1, 0, {
                     id: `TP_SSS_${wp.id}_${Date.now()}`,
@@ -893,6 +899,7 @@ class App {
                     radius: 2000,
                     type: 'sss',
                     direction: 'exit',
+                    startTimeLocal: '13:00',
                     goalType: 'cylinder',
                     locked: false
                 });
@@ -903,6 +910,7 @@ class App {
                     radius: 2000,
                     type: 'sss',
                     direction: 'exit',
+                    startTimeLocal: '13:00',
                     goalType: 'cylinder',
                     locked: false
                 });
@@ -921,13 +929,16 @@ class App {
             return;
         }
 
+        const prevGoal = (this.state.turnpoints || []).find(t => t.type === 'goal');
         const goalTp = {
             id: `TP_GOAL_${wp.id}_${Date.now()}`,
             waypoint: wp,
             radius: 400,
             type: 'goal',
             direction: 'enter',
-            goalType: 'cylinder',
+            goalType: prevGoal ? (prevGoal.goalType || 'cylinder') : 'cylinder',
+            goalDeadlineLocal: prevGoal && prevGoal.goalDeadlineLocal !== undefined ? prevGoal.goalDeadlineLocal : '18:00',
+            goalAltitudeM: Math.round(wp.elev || 0),
             locked: true
         };
 
@@ -964,6 +975,72 @@ class App {
         }
         this.updateTaskDistances(true, true);
         this.showToast(`🏁 Set [${wp.code || wp.name}] as Goal with 2km ESS`);
+    }
+
+    setSssWaypoint(wp) {
+        if (!wp) return;
+        const existingSssIdx = this.state.turnpoints.findIndex(t => t.type === 'sss');
+
+        if (existingSssIdx !== -1) {
+            const existing = this.state.turnpoints[existingSssIdx];
+            existing.waypoint = wp;
+            if (!existing.startTimeLocal) existing.startTimeLocal = '13:00';
+            // Enforce single SSS
+            this.state.turnpoints.forEach((tp, i) => {
+                if (i !== existingSssIdx && tp.type === 'sss') {
+                    tp.type = 'turnpoint';
+                    tp.direction = 'enter';
+                }
+            });
+        } else {
+            const sssTp = {
+                id: `TP_SSS_${wp.id}_${Date.now()}`,
+                waypoint: wp,
+                radius: 2000,
+                type: 'sss',
+                direction: 'exit',
+                startTimeLocal: '13:00',
+                goalType: 'cylinder',
+                locked: false
+            };
+            const insertPos = (this.state.turnpoints.length > 0 && this.state.turnpoints[0].type === 'takeoff') ? 1 : 0;
+            this.state.turnpoints.splice(insertPos, 0, sssTp);
+        }
+
+        this.updateTaskDistances(true, true);
+        this.showToast(`🚦 Set [${wp.code || wp.name}] as SSS`);
+    }
+
+    setEssWaypoint(wp) {
+        if (!wp) return;
+        const existingEssIdx = this.state.turnpoints.findIndex(t => t.type === 'ess');
+
+        if (existingEssIdx !== -1) {
+            this.state.turnpoints[existingEssIdx].waypoint = wp;
+            // Enforce single ESS
+            this.state.turnpoints.forEach((tp, i) => {
+                if (i !== existingEssIdx && tp.type === 'ess') {
+                    tp.type = 'turnpoint';
+                    tp.direction = 'enter';
+                }
+            });
+        } else {
+            const essTp = {
+                id: `TP_ESS_${wp.id}_${Date.now()}`,
+                waypoint: wp,
+                radius: 2000,
+                type: 'ess',
+                direction: 'enter',
+                goalType: 'cylinder',
+                locked: false
+            };
+            const goalIdx = this.state.turnpoints.findIndex(t => t.type === 'goal');
+            const insertPos = goalIdx !== -1 ? goalIdx : this.state.turnpoints.length;
+            this.state.turnpoints.splice(insertPos, 0, essTp);
+        }
+
+        this.updateTaskDistances(true, true);
+        this.showToast(`⏱️ Set [${wp.code || wp.name}] as ESS`);
     }
 
     addWaypointToTask(wp) {
@@ -1043,10 +1120,45 @@ class App {
         this.handleCutPointSelected(idx, cutPt);
     }
 
-    updateTurnpoint(idx, updatedTp) {
+    updateTurnpoint(idx, updatedTp, options = {}) {
         if (this.state.turnpoints[idx]) {
-            this.state.turnpoints[idx] = { ...this.state.turnpoints[idx], ...updatedTp };
-            this.updateTaskDistances(true, true);
+            const merged = { ...this.state.turnpoints[idx], ...updatedTp };
+
+            // Enforce single SSS
+            if (merged.type === 'sss') {
+                let carriedStart = merged.startTimeLocal;
+                this.state.turnpoints.forEach((tp, i) => {
+                    if (i !== idx && tp.type === 'sss') {
+                        if (!carriedStart && tp.startTimeLocal) carriedStart = tp.startTimeLocal;
+                        tp.type = 'turnpoint';
+                        tp.direction = 'enter';
+                    }
+                });
+                merged.startTimeLocal = carriedStart || '13:00';
+            }
+
+            // Enforce single ESS
+            if (merged.type === 'ess') {
+                this.state.turnpoints.forEach((tp, i) => {
+                    if (i !== idx && tp.type === 'ess') {
+                        tp.type = 'turnpoint';
+                        tp.direction = 'enter';
+                    }
+                });
+            }
+
+            // Default Goal metadata when newly converted to Goal
+            if (merged.type === 'goal') {
+                if (merged.goalDeadlineLocal === undefined) {
+                    merged.goalDeadlineLocal = '18:00';
+                }
+                if (merged.goalAltitudeM === undefined && merged.waypoint) {
+                    merged.goalAltitudeM = Math.round(merged.waypoint.elev || 0);
+                }
+            }
+
+            this.state.turnpoints[idx] = merged;
+            this.updateTaskDistances(!options.skipSheetRender, !options.skipHistory);
         }
     }
 
@@ -1246,6 +1358,27 @@ class App {
             });
 
             if (res.turnpoints && res.turnpoints.length >= 2) {
+                // Preserve SSS start time and Goal deadline / elevated AGL offset across randomizations
+                const prevSss = (this.state.turnpoints || []).find(t => t.type === 'sss');
+                const prevGoal = (this.state.turnpoints || []).find(t => t.type === 'goal');
+                const prevGoalAgl = (prevGoal && prevGoal.waypoint && prevGoal.goalAltitudeM !== undefined)
+                    ? (Math.round(prevGoal.goalAltitudeM) - Math.round(prevGoal.waypoint.elev || 0))
+                    : 0;
+
+                res.turnpoints.forEach(tp => {
+                    if (tp.type === 'sss' && !tp.startTimeLocal) {
+                        tp.startTimeLocal = (prevSss && prevSss.startTimeLocal) ? prevSss.startTimeLocal : '13:00';
+                    }
+                    if (tp.type === 'goal') {
+                        if (tp.goalDeadlineLocal === undefined) {
+                            tp.goalDeadlineLocal = (prevGoal && prevGoal.goalDeadlineLocal !== undefined) ? prevGoal.goalDeadlineLocal : '18:00';
+                        }
+                        if (tp.goalAltitudeM === undefined && tp.waypoint) {
+                            tp.goalAltitudeM = Math.round(tp.waypoint.elev || 0) + prevGoalAgl;
+                        }
+                    }
+                });
+
                 this.state.turnpoints = res.turnpoints;
                 this.updateTaskDistances(true, true); // records into taskHistory
                 this.mapController.fitTask(this.state.turnpoints);
@@ -1398,10 +1531,10 @@ class App {
 
         this.state.turnpoints = [
             { id: 'TP_1_T04', waypoint: wpT04, radius: 1000, type: 'takeoff', direction: 'enter', locked: true },
-            { id: 'TP_2_SSS_T04', waypoint: wpT04, radius: 2000, type: 'sss', direction: 'exit', locked: false },
+            { id: 'TP_2_SSS_T04', waypoint: wpT04, radius: 2000, type: 'sss', direction: 'exit', startTimeLocal: '13:00', locked: false },
             { id: 'TP_3_P10', waypoint: wpP10, radius: 1000, type: 'turnpoint', direction: 'enter', locked: false },
             { id: 'TP_4_ESS_G09', waypoint: wpG09, radius: 2000, type: 'ess', direction: 'enter', locked: false },
-            { id: 'TP_5_G09', waypoint: wpG09, radius: 400, type: 'goal', direction: 'enter', goalType: 'cylinder', locked: true }
+            { id: 'TP_5_G09', waypoint: wpG09, radius: 400, type: 'goal', direction: 'enter', goalType: 'cylinder', goalDeadlineLocal: '18:00', goalAltitudeM: Math.round((wpG09 && wpG09.elev) || 0), locked: true }
         ];
 
         this.updateTaskDistances(true, true);

@@ -7,7 +7,7 @@ import { optimizeTaskRoute } from '../js/optimizer/task-optimizer.js';
 import { solveRandomizedTask } from '../js/optimizer/randomizer-solver.js';
 import { findCandidateWaypointsForCutPoint } from '../js/optimizer/reverse-cycle.js';
 import { translateFreehandStrokeToTask } from '../js/drawing/freehand-tracer.js';
-import { taskToXcTrackJson, taskToXcTrackQrString, xcTrackJsonToTask, taskToCupString, encodeTurnpointCoords, decodeTurnpointCoords } from '../js/qr/xctrack-qr.js';
+import { taskToXcTrackJson, taskToXcTrackQrString, xcTrackJsonToTask, taskToCupString, encodeTurnpointCoords, decodeTurnpointCoords, localTimeToUtcIso, utcIsoToLocalTime } from '../js/qr/xctrack-qr.js';
 
 console.log("=== RUNNING SUITE: PARAGLIDING TASK PLANNER ===");
 
@@ -503,8 +503,47 @@ for (let run = 0; run < 3; run++) {
 }
 console.log("✓ Consecutive N=5 randomizations passed with turnaround geometry and fine radius refinement");
 
+// 13. SSS Start Time (Local -> UTC), Goal Deadline, Elevated Goal Altitude
+console.log("\n[13/13] Testing SSS Start Time, Goal Deadline & Elevated Goal Export...");
+const expectedStartUtc = localTimeToUtcIso("13:15");
+const expectedDeadlineUtc = localTimeToUtcIso("18:30");
+assert(expectedStartUtc.endsWith("Z") && expectedStartUtc.length === 9, `Expected HH:MM:SSZ UTC string, got ${expectedStartUtc}`);
+assert.strictEqual(utcIsoToLocalTime(expectedStartUtc), "13:15", "UTC -> local round-trip must recover 13:15");
+assert.strictEqual(utcIsoToLocalTime(expectedDeadlineUtc), "18:30", "UTC -> local round-trip must recover 18:30");
+
+const fullTaskTps = [
+    { id: "TP_1", waypoint: sampleWaypoints[0], radius: 1000, type: "takeoff", direction: "enter", locked: true },
+    { id: "TP_2", waypoint: sampleWaypoints[0], radius: 2000, type: "sss", direction: "exit", startTimeLocal: "13:15", locked: false },
+    { id: "TP_3", waypoint: sampleWaypoints[4], radius: 3000, type: "turnpoint", direction: "enter", locked: false },
+    { id: "TP_4", waypoint: sampleWaypoints[1], radius: 2000, type: "ess", direction: "enter", locked: false },
+    { id: "TP_5", waypoint: sampleWaypoints[1], radius: 400, type: "goal", direction: "enter", goalType: "cylinder", goalDeadlineLocal: "18:30", goalAltitudeM: sampleWaypoints[1].elev + 300, locked: true }
+];
+
+const fullJson = JSON.parse(taskToXcTrackJson(fullTaskTps));
+assert.strictEqual(fullJson.sss.type, "RACE", "SSS type must be RACE");
+assert.deepStrictEqual(fullJson.sss.timeGates, [expectedStartUtc], "SSS timeGates must contain UTC start time");
+assert.strictEqual(fullJson.goal.deadline, expectedDeadlineUtc, "Goal deadline must be exported in UTC");
+assert.strictEqual(fullJson.takeoff, undefined, "Takeoff window must remain omitted");
+assert.strictEqual(fullJson.turnpoints[4].waypoint.altSmoothed, Math.round(sampleWaypoints[1].elev + 300), "Elevated goal altitude must be exported as altSmoothed");
+
+const fullQr = taskToXcTrackQrString(fullTaskTps);
+const fullQrObj = JSON.parse(fullQr.slice(6));
+assert.deepStrictEqual(fullQrObj.s.g, [expectedStartUtc], "QR Format 2 s.g must contain UTC start time");
+assert.strictEqual(fullQrObj.s.t, 1, "QR Format 2 s.t must be 1 (RACE)");
+assert.strictEqual(fullQrObj.g.d, expectedDeadlineUtc, "QR Format 2 g.d must contain UTC goal deadline");
+const decodedGoalCoords = decodeTurnpointCoords(fullQrObj.t[4].z);
+assert.strictEqual(decodedGoalCoords.alt, Math.round(sampleWaypoints[1].elev + 300), "QR Format 2 goal polyline altitude must match elevated goal");
+
+const roundTripQr = xcTrackJsonToTask(fullQr);
+assert.strictEqual(roundTripQr.taskMeta.startTime, expectedStartUtc);
+assert.strictEqual(roundTripQr.taskMeta.goalDeadline, expectedDeadlineUtc);
+assert.strictEqual(roundTripQr.turnpoints[1].startTimeLocal, "13:15");
+assert.strictEqual(roundTripQr.turnpoints[4].goalDeadlineLocal, "18:30");
+assert.strictEqual(roundTripQr.turnpoints[4].goalAltitudeM, Math.round(sampleWaypoints[1].elev + 300));
+console.log("✓ SSS start time, goal deadline, elevated goal, and QR/JSON round-trip passed");
+
 console.log("\n==========================================");
-console.log("ALL 12 TEST SUITES PASSED CLEANLY!");
+console.log("ALL 13 TEST SUITES PASSED CLEANLY!");
 console.log("==========================================");
 
 

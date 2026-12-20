@@ -58,12 +58,87 @@ export function decodeTurnpointCoords(z) {
 }
 
 /**
+ * Converts a local wall-clock time ("HH:MM" or "HH:MM:SS") to XCTrack UTC format ("HH:MM:SSZ").
+ * If already UTC ("...Z"), normalizes to "HH:MM:SSZ". Returns "" for empty/invalid input.
+ */
+export function localTimeToUtcIso(localTimeStr, refDate = new Date()) {
+    if (!localTimeStr || typeof localTimeStr !== 'string') return '';
+    const trimmed = localTimeStr.trim();
+    if (!trimmed) return '';
+
+    if (trimmed.endsWith('Z') || trimmed.endsWith('z')) {
+        const parts = trimmed.slice(0, -1).split(':').map(n => parseInt(n, 10));
+        if (parts.length < 2 || parts.some(n => isNaN(n))) return '';
+        const hh = String(parts[0]).padStart(2, '0');
+        const mm = String(parts[1]).padStart(2, '0');
+        const ss = String(parts[2] || 0).padStart(2, '0');
+        return `${hh}:${mm}:${ss}Z`;
+    }
+
+    const parts = trimmed.split(':').map(n => parseInt(n, 10));
+    if (parts.length < 2 || parts.some(n => isNaN(n))) return '';
+    const d = new Date(
+        refDate.getFullYear(),
+        refDate.getMonth(),
+        refDate.getDate(),
+        parts[0],
+        parts[1],
+        parts[2] || 0
+    );
+    if (isNaN(d.getTime())) return '';
+
+    const hh = String(d.getUTCHours()).padStart(2, '0');
+    const mm = String(d.getUTCMinutes()).padStart(2, '0');
+    const ss = String(d.getUTCSeconds()).padStart(2, '0');
+    return `${hh}:${mm}:${ss}Z`;
+}
+
+/**
+ * Converts an XCTrack UTC time string ("HH:MM:SSZ") to local "HH:MM" for <input type="time">.
+ */
+export function utcIsoToLocalTime(utcTimeStr, refDate = new Date()) {
+    if (!utcTimeStr || typeof utcTimeStr !== 'string') return '';
+    const trimmed = utcTimeStr.trim();
+    if (!trimmed) return '';
+    const raw = (trimmed.endsWith('Z') || trimmed.endsWith('z')) ? trimmed.slice(0, -1) : trimmed;
+    const parts = raw.split(':').map(n => parseInt(n, 10));
+    if (parts.length < 2 || parts.some(n => isNaN(n))) return '';
+
+    const d = new Date(Date.UTC(
+        refDate.getUTCFullYear(),
+        refDate.getUTCMonth(),
+        refDate.getUTCDate(),
+        parts[0],
+        parts[1],
+        parts[2] || 0
+    ));
+    if (isNaN(d.getTime())) return '';
+
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
+
+/**
+ * Returns the effective altitude in whole meters MSL for a turnpoint.
+ * Supports elevated goal altitude overrides on Goal turnpoints.
+ */
+export function getEffectiveTurnpointAltitude(tp) {
+    if (!tp) return 0;
+    const tpType = (tp.type || '').toLowerCase();
+    if (tpType === 'goal' && tp.goalAltitudeM !== undefined && tp.goalAltitudeM !== null && tp.goalAltitudeM !== '' && !isNaN(Number(tp.goalAltitudeM))) {
+        return Math.round(Number(tp.goalAltitudeM));
+    }
+    return Math.round((tp.waypoint && tp.waypoint.elev) || 0);
+}
+
+/**
  * Generates the official XCTrack Format 2 QR code payload prefixed with 'XCTSK:'.
  * Format 2 produces a compact JSON payload (~150-250 characters) resulting in
  * a low-density, coarse QR code with large pixel modules that scan instantly in sunlight.
  * 
  * @param {Array<Object>} turnpoints - Task turnpoints
- * @param {Object} [taskMeta] - Optional metadata (startTime)
+ * @param {Object} [taskMeta] - Optional metadata (startTime, goalDeadline)
  * @returns {string} e.g. "XCTSK:{\"taskType\":\"CLASSIC\",\"version\":2,...}"
  */
 export function taskToXcTrackQrString(turnpoints, taskMeta = {}) {
@@ -73,7 +148,8 @@ export function taskToXcTrackQrString(turnpoints, taskMeta = {}) {
 
     const t = turnpoints.map((tp, idx) => {
         const wp = tp.waypoint;
-        const z = encodeTurnpointCoords(wp.lng, wp.lat, wp.elev, tp.radius);
+        const altM = getEffectiveTurnpointAltitude(tp);
+        const z = encodeTurnpointCoords(wp.lng, wp.lat, altM, tp.radius);
         const code = wp.code || wp.name || `TP${idx + 1}`;
         const item = {
             z,
@@ -93,23 +169,36 @@ export function taskToXcTrackQrString(turnpoints, taskMeta = {}) {
         return item;
     });
 
-    const sssTp = turnpoints.find(tp => tp.type === 'sss') || turnpoints[1] || turnpoints[0];
+    const sssTp = turnpoints.find(tp => (tp.type || '').toLowerCase() === 'sss') || turnpoints[1] || turnpoints[0];
     const isSssExit = (sssTp && (sssTp.direction || 'exit').toLowerCase() === 'exit');
-    const goalTp = turnpoints[turnpoints.length - 1];
+    const goalTp = turnpoints.slice().reverse().find(tp => (tp.type || '').toLowerCase() === 'goal') || turnpoints[turnpoints.length - 1];
     const isGoalLine = goalTp && goalTp.goalType === 'line';
+
+    const startTimeUtc = taskMeta.startTime
+        ? localTimeToUtcIso(taskMeta.startTime)
+        : (sssTp && sssTp.startTimeLocal ? localTimeToUtcIso(sssTp.startTimeLocal) : "12:00:00Z");
+
+    const goalDeadlineUtc = taskMeta.goalDeadline
+        ? localTimeToUtcIso(taskMeta.goalDeadline)
+        : (goalTp && goalTp.goalDeadlineLocal ? localTimeToUtcIso(goalTp.goalDeadlineLocal) : "");
+
+    const gObj = {
+        t: isGoalLine ? 1 : 2 // 1 = LINE, 2 = CYLINDER
+    };
+    if (goalDeadlineUtc) {
+        gObj.d = goalDeadlineUtc;
+    }
 
     const obj = {
         taskType: "CLASSIC",
         version: 2,
         t: t,
         s: {
-            g: [taskMeta.startTime || "12:00:00Z"],
+            g: [startTimeUtc || "12:00:00Z"],
             d: isSssExit ? 2 : 1, // 1 = ENTRY, 2 = EXIT
             t: 1 // 1 = RACE
         },
-        g: {
-            t: isGoalLine ? 1 : 2 // 1 = LINE, 2 = CYLINDER
-        }
+        g: gObj
     };
 
     return "XCTSK:" + JSON.stringify(obj);
@@ -120,7 +209,7 @@ export function taskToXcTrackQrString(turnpoints, taskMeta = {}) {
  * Conforms strictly to XCTrack Competition Interfaces specifications.
  * 
  * @param {Array<Object>} turnpoints - Task turnpoints
- * @param {Object} [taskMeta] - Optional metadata (startTime, windowOpen, windowClose)
+ * @param {Object} [taskMeta] - Optional metadata (startTime, goalDeadline)
  * @returns {string} Standard XCTrack JSON string
  */
 export function taskToXcTrackJson(turnpoints, taskMeta = {}) {
@@ -139,13 +228,22 @@ export function taskToXcTrackJson(turnpoints, taskMeta = {}) {
 
     const sssTp = turnpoints[sssTargetIdx] || turnpoints[0];
     const sssDirection = (sssTp && (sssTp.direction || 'exit').toLowerCase() === 'exit') ? 'EXIT' : 'ENTER';
-    const goalTp = turnpoints[turnpoints.length - 1];
+    const goalTp = turnpoints.slice().reverse().find(tp => (tp.type || '').toLowerCase() === 'goal') || turnpoints[turnpoints.length - 1];
     const isGoalLine = goalTp && goalTp.goalType === 'line';
+
+    const startTimeUtc = taskMeta.startTime
+        ? localTimeToUtcIso(taskMeta.startTime)
+        : (sssTp && sssTp.startTimeLocal ? localTimeToUtcIso(sssTp.startTimeLocal) : "12:00:00Z");
+
+    const goalDeadlineUtc = taskMeta.goalDeadline
+        ? localTimeToUtcIso(taskMeta.goalDeadline)
+        : (goalTp && goalTp.goalDeadlineLocal ? localTimeToUtcIso(goalTp.goalDeadlineLocal) : "");
 
     const xcTurnpoints = turnpoints.map((tp, idx) => {
         const wp = tp.waypoint;
         const code = wp.code || wp.name || `TP${idx + 1}`;
         const desc = (wp.name && wp.name !== code) ? wp.name : (wp.desc || wp.name || "");
+        const altM = getEffectiveTurnpointAltitude(tp);
 
         const item = {
             radius: Math.round(tp.radius || 400),
@@ -153,7 +251,7 @@ export function taskToXcTrackJson(turnpoints, taskMeta = {}) {
                 name: code,
                 lat: parseFloat(wp.lat.toFixed(6)),
                 lon: parseFloat(wp.lng.toFixed(6)),
-                altSmoothed: Math.round(wp.elev || 0),
+                altSmoothed: altM,
                 description: desc
             }
         };
@@ -171,6 +269,13 @@ export function taskToXcTrackJson(turnpoints, taskMeta = {}) {
         return item;
     });
 
+    const goalObj = {
+        type: isGoalLine ? "LINE" : "CYLINDER"
+    };
+    if (goalDeadlineUtc) {
+        goalObj.deadline = goalDeadlineUtc;
+    }
+
     const xcTask = {
         taskType: "CLASSIC",
         version: 1,
@@ -179,19 +284,10 @@ export function taskToXcTrackJson(turnpoints, taskMeta = {}) {
         sss: {
             type: "RACE",
             direction: sssDirection,
-            timeGates: [taskMeta.startTime || "12:00:00Z"]
+            timeGates: [startTimeUtc || "12:00:00Z"]
         },
-        goal: {
-            type: isGoalLine ? "LINE" : "CYLINDER"
-        }
+        goal: goalObj
     };
-
-    if (taskMeta.windowOpen || taskMeta.windowClose) {
-        xcTask.takeoff = {
-            timeOpen: taskMeta.windowOpen || "10:00:00Z",
-            timeClose: taskMeta.windowClose || "18:00:00Z"
-        };
-    }
 
     return JSON.stringify(xcTask, null, 2);
 }
@@ -220,6 +316,8 @@ export function xcTrackJsonToTask(rawStr) {
     if (data.version === 2 && Array.isArray(data.t)) {
         const sssDirection = (data.s && data.s.d === 1) ? 'enter' : 'exit';
         const isGoalLine = (data.g && data.g.t === 1);
+        const startTimeUtc = (data.s && data.s.g && data.s.g[0]) ? data.s.g[0] : "";
+        const goalDeadlineUtc = (data.g && data.g.d) ? data.g.d : "";
 
         const turnpoints = data.t.map((item, idx) => {
             const coords = decodeTurnpointCoords(item.z);
@@ -229,7 +327,7 @@ export function xcTrackJsonToTask(rawStr) {
             if (item.t === 3) type = 'ess';
             if (idx === data.t.length - 1) type = 'goal';
 
-            return {
+            const tpObj = {
                 id: `TP_${idx + 1}_${item.n || idx}`,
                 waypoint: {
                     id: item.n || `WP_${idx + 1}`,
@@ -246,14 +344,25 @@ export function xcTrackJsonToTask(rawStr) {
                 goalType: isGoalLine ? 'line' : 'cylinder',
                 locked: false
             };
+
+            if (type === 'sss' && startTimeUtc) {
+                tpObj.startTimeLocal = utcIsoToLocalTime(startTimeUtc);
+            }
+            if (type === 'goal') {
+                tpObj.goalAltitudeM = coords.alt;
+                if (goalDeadlineUtc) {
+                    tpObj.goalDeadlineLocal = utcIsoToLocalTime(goalDeadlineUtc);
+                }
+            }
+
+            return tpObj;
         });
 
         return {
             turnpoints,
             taskMeta: {
-                startTime: (data.s && data.s.g && data.s.g[0]) ? data.s.g[0] : "",
-                windowOpen: "",
-                windowClose: ""
+                startTime: startTimeUtc,
+                goalDeadline: goalDeadlineUtc
             }
         };
     }
@@ -262,11 +371,14 @@ export function xcTrackJsonToTask(rawStr) {
     if (data.turnpoints && Array.isArray(data.turnpoints)) {
         const sssDirection = (data.sss && data.sss.direction) ? data.sss.direction.toLowerCase() : 'exit';
         const isGoalLine = (data.goal && data.goal.type === 'LINE');
+        const startTimeUtc = (data.sss && data.sss.timeGates && data.sss.timeGates[0]) ? data.sss.timeGates[0] : "";
+        const goalDeadlineUtc = (data.goal && data.goal.deadline) ? data.goal.deadline : "";
 
         const turnpoints = data.turnpoints.map((tp, idx) => {
             const rawWp = tp.waypoint || {};
             const lat = rawWp.lat !== undefined ? rawWp.lat : 0;
             const lng = rawWp.lon !== undefined ? rawWp.lon : (rawWp.lng || 0);
+            const alt = rawWp.altSmoothed !== undefined ? rawWp.altSmoothed : (rawWp.alt || 0);
 
             let type = 'turnpoint';
             const rawType = (tp.type || '').toUpperCase();
@@ -275,7 +387,7 @@ export function xcTrackJsonToTask(rawStr) {
             else if (rawType === 'ESS') type = 'ess';
             if (idx === data.turnpoints.length - 1) type = 'goal';
 
-            return {
+            const tpObj = {
                 id: `TP_${idx + 1}_${rawWp.name || idx}`,
                 waypoint: {
                     id: rawWp.name || `WP_${idx + 1}`,
@@ -283,7 +395,7 @@ export function xcTrackJsonToTask(rawStr) {
                     code: rawWp.name || `WP_${idx + 1}`,
                     lat: lat,
                     lng: lng,
-                    elev: rawWp.altSmoothed !== undefined ? rawWp.altSmoothed : (rawWp.alt || 0),
+                    elev: alt,
                     desc: rawWp.description || ""
                 },
                 radius: tp.radius || 400,
@@ -292,14 +404,25 @@ export function xcTrackJsonToTask(rawStr) {
                 goalType: isGoalLine ? 'line' : 'cylinder',
                 locked: false
             };
+
+            if (type === 'sss' && startTimeUtc) {
+                tpObj.startTimeLocal = utcIsoToLocalTime(startTimeUtc);
+            }
+            if (type === 'goal') {
+                tpObj.goalAltitudeM = alt;
+                if (goalDeadlineUtc) {
+                    tpObj.goalDeadlineLocal = utcIsoToLocalTime(goalDeadlineUtc);
+                }
+            }
+
+            return tpObj;
         });
 
         return {
             turnpoints,
             taskMeta: {
-                startTime: (data.sss && data.sss.timeGates && data.sss.timeGates[0]) ? data.sss.timeGates[0] : "",
-                windowOpen: data.takeoff ? (data.takeoff.timeOpen || "") : "",
-                windowClose: data.takeoff ? (data.takeoff.timeClose || "") : ""
+                startTime: startTimeUtc,
+                goalDeadline: goalDeadlineUtc
             }
         };
     }
