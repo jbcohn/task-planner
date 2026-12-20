@@ -187,11 +187,37 @@ export class TaskSheet {
 
         if (this.turnpoints.length === 0) {
             this.container.innerHTML = `
-                <div style="text-align: center; color: var(--text-secondary); padding: 20px 0;">
-                    <p style="font-weight: 600; margin-bottom: 6px;">Task is empty</p>
-                    <p style="font-size: 12px;">Upload a waypoint file (.cup or .wpt), tap waypoints on the map, or draw a freehand path.</p>
+                <div style="text-align: center; color: var(--text-secondary); padding: 20px 8px;">
+                    <p style="font-weight: 600; color: var(--text-primary); margin-bottom: 6px;">Task is empty</p>
+                    <p style="font-size: 12px;">Tap waypoints on the map, draw a freehand path, randomize, or load a waypoint file (.cup / .wpt).</p>
+                    <div class="empty-task-actions">
+                        <button type="button" class="btn-secondary" id="btn-empty-load-wp">📂 Load Waypoints</button>
+                        <button type="button" class="btn-primary" id="btn-empty-randomize">🎲 Randomize Task</button>
+                        <button type="button" class="btn-secondary" id="btn-empty-help">❓ Quick Start</button>
+                    </div>
                 </div>
             `;
+            const btnEmptyLoad = this.container.querySelector('#btn-empty-load-wp');
+            const btnEmptyRnd = this.container.querySelector('#btn-empty-randomize');
+            const btnEmptyHelp = this.container.querySelector('#btn-empty-help');
+            if (btnEmptyLoad) {
+                btnEmptyLoad.addEventListener('click', () => {
+                    const input = document.getElementById('waypoint-file-input');
+                    if (input) input.click();
+                });
+            }
+            if (btnEmptyRnd) {
+                btnEmptyRnd.addEventListener('click', () => {
+                    const btn = document.getElementById('btn-randomize');
+                    if (btn) btn.click();
+                });
+            }
+            if (btnEmptyHelp) {
+                btnEmptyHelp.addEventListener('click', () => {
+                    const btn = document.getElementById('btn-open-help');
+                    if (btn) btn.click();
+                });
+            }
             return;
         }
 

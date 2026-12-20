@@ -30,8 +30,11 @@
 
             <div class="top-bar-right">
                 <input type="file" id="waypoint-file-input" accept=".cup,.wpt" style="display: none;">
-                <button class="icon-btn" id="btn-upload-waypoints" title="Upload Waypoint File (.cup / .wpt)">
+                <button class="icon-btn" id="btn-upload-waypoints" title="Load Waypoint File (.cup / .wpt)">
                     📂
+                </button>
+                <button class="icon-btn icon-btn-danger" id="btn-clear-task" title="Clear Current Task">
+                    🗑️
                 </button>
                 <button class="icon-btn" id="btn-draw-task" title="Freehand Draw Task">
                     ✏️
@@ -58,6 +61,9 @@
                 </button>
                 <button class="icon-btn" id="btn-open-offline" title="Offline Map Tiles">
                     🗺️
+                </button>
+                <button class="icon-btn" id="btn-open-help" title="Quick Start Guide">
+                    ❓
                 </button>
             </div>
         </header>
@@ -118,6 +124,7 @@
 
                         <button class="icon-btn" id="btn-sheet-randomize" title="Generate New Option" style="width: 30px; height: 30px; font-size: 15px;">🎲</button>
                         <button class="icon-btn" id="btn-sheet-settings" title="Randomization Settings" style="width: 30px; height: 30px; font-size: 15px;">⚙️</button>
+                        <button class="icon-btn icon-btn-danger" id="btn-sheet-clear-task" title="Clear Current Task" style="width: 30px; height: 30px; font-size: 15px;">🗑️</button>
                     </div>
                 </div>
             </div>
@@ -339,6 +346,57 @@
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-primary" id="btn-cache-area" style="flex: 1;">Cache Visible Area</button>
                     <button class="btn-secondary" id="btn-clear-tiles" style="color: var(--accent-red);">Clear</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Start Guide Modal -->
+    <div class="modal-backdrop" id="modal-help">
+        <div class="modal-dialog modal-dialog-wide">
+            <div class="modal-header">
+                <h3>🪂 Quick Start Guide</h3>
+                <button class="icon-btn" id="btn-close-help">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="quickstart-card">
+                    <h4>1. Load Waypoints &amp; Labels</h4>
+                    <ul>
+                        <li><strong>📂 Load Waypoints</strong>: Preloaded with RRWO waypoints. Tap <strong>📂</strong> in the top bar to import your own SeeYou (<code>.cup</code>) or OziExplorer/CompeGPS (<code>.wpt</code>) file.</li>
+                        <li><strong>🏷️ Labels</strong>: Tap to cycle map labels between <em>Codes</em>, <em>Codes + Names</em>, and <em>Off</em>. Hover any waypoint for its full name.</li>
+                    </ul>
+                </div>
+
+                <div class="quickstart-card">
+                    <h4>2. Build, Randomize, or Clear a Task</h4>
+                    <ul>
+                        <li><strong>Tap Map Waypoints</strong>: Click any waypoint to <em>Set as Launch</em> (<code>T</code>-codes; auto-adds 2 km SSS), <em>Set as Goal</em> (<code>G</code>-codes or <code>goal</code> in description; auto-adds 2 km ESS), or <em>Add / Remove</em> turnpoints.</li>
+                        <li><strong>✏️ Freehand Draw</strong>: Sketch a rough path across the map to snap automatically to waypoints.</li>
+                        <li><strong>🎲 Randomize &amp; ⚙️ Settings</strong>: Set target distance, turnpoint count, launch/goal, and locks in <strong>⚙️</strong>, then tap <strong>🎲</strong> for unique route options. Use <strong>◀ / ▶</strong> to browse history.</li>
+                        <li><strong>🗑️ Clear Task</strong>: Tap <strong>🗑️</strong> in the top bar or bottom bar to wipe all turnpoints and start fresh.</li>
+                    </ul>
+                </div>
+
+                <div class="quickstart-card">
+                    <h4>3. Fine-Tune Turnpoints &amp; Touchpoints</h4>
+                    <ul>
+                        <li><strong>📋 Task Turnpoints</strong>: Tap the bottom button to open the turnpoint list. Change cylinder types (Takeoff, SSS, Turnpoint, ESS, Goal Cylinder/Line), lock (<strong>🔒</strong>), reorder (<strong>⬆️/⬇️</strong>), or adjust radii with presets and <code>±100m / ±1km / ±10km</code> steppers.</li>
+                        <li><strong>🔍 Focus Mode</strong>: Tap <strong>🔍 Focus</strong> on a turnpoint card to view only that turnpoint while watching cylinder changes live on the map.</li>
+                        <li><strong>🎯 Route Touchpoints</strong>: Click any glowing contact point along the optimized course line (or <strong>🎯</strong> on a card) to cycle alternative waypoints through that exact touchpoint.</li>
+                    </ul>
+                </div>
+
+                <div class="quickstart-card">
+                    <h4>4. Share, Cloud &amp; Offline Maps</h4>
+                    <ul>
+                        <li><strong>📤 Share &amp; Export</strong>: Generate an <strong>XCTrack QR code</strong>, scan another pilot's QR code, upload to <strong>XContest Cloud</strong> for a 4-letter code, or download <code>.xctsk</code> / <code>.cup</code> files.</li>
+                        <li><strong>🗺️ Map Style &amp; Offline</strong>: Switch basemaps (OpenTopoMap, ESRI Topo, Satellite, etc.) and tap <em>Cache Visible Area</em> before heading to launch for 100% offline use.</li>
+                    </ul>
+                </div>
+
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn-secondary" id="btn-help-upload-waypoints" style="flex: 1;">📂 Load Waypoint File</button>
+                    <button class="btn-primary" id="btn-help-done" style="flex: 1;">Got It</button>
                 </div>
             </div>
         </div>

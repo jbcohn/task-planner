@@ -159,6 +159,11 @@ body, html {
     color: #fff;
 }
 
+.icon-btn-danger:hover, .icon-btn-danger:active {
+    background: rgba(255, 71, 87, 0.16);
+    border-color: rgba(255, 71, 87, 0.55);
+}
+
 /* Map View */
 #map {
     width: 100%;
@@ -687,6 +692,56 @@ body, html {
     box-shadow: 0 12px 40px rgba(0,0,0,0.7);
     display: flex;
     flex-direction: column;
+}
+
+.modal-dialog-wide {
+    max-width: 520px;
+}
+
+.quickstart-card {
+    background: #151a1f;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+}
+
+.quickstart-card h4 {
+    font-size: 13px;
+    font-weight: 700;
+    color: #38bdf8;
+    margin-bottom: 6px;
+}
+
+.quickstart-card ul {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.quickstart-card li strong {
+    color: var(--text-primary);
+}
+
+.quickstart-card code {
+    background: #0f1418;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 1px 4px;
+    font-size: 11px;
+    color: var(--text-primary);
+}
+
+.empty-task-actions {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
 }
 
 .modal-header {

@@ -183,6 +183,67 @@ class App {
             fileInput.addEventListener('change', (e) => this.handleFileUpload(e));
         }
 
+        // Clear Task Buttons (Top Bar & Bottom Sheet)
+        const btnClearTask = document.getElementById('btn-clear-task');
+        const btnSheetClearTask = document.getElementById('btn-sheet-clear-task');
+        if (btnClearTask) {
+            btnClearTask.addEventListener('click', () => this.clearTask());
+        }
+        if (btnSheetClearTask) {
+            btnSheetClearTask.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.clearTask();
+            });
+        }
+
+        // Quick Start Guide Modal
+        const btnOpenHelp = document.getElementById('btn-open-help');
+        const modalHelp = document.getElementById('modal-help');
+        const btnCloseHelp = document.getElementById('btn-close-help');
+        const btnHelpDone = document.getElementById('btn-help-done');
+        const btnHelpUpload = document.getElementById('btn-help-upload-waypoints');
+
+        const closeHelpModal = () => {
+            if (modalHelp) modalHelp.style.display = 'none';
+        };
+        if (btnOpenHelp && modalHelp) {
+            btnOpenHelp.addEventListener('click', () => {
+                modalHelp.style.display = 'flex';
+            });
+        }
+        if (btnCloseHelp) btnCloseHelp.addEventListener('click', closeHelpModal);
+        if (btnHelpDone) btnHelpDone.addEventListener('click', closeHelpModal);
+        if (btnHelpUpload && fileInput) {
+            btnHelpUpload.addEventListener('click', () => {
+                closeHelpModal();
+                fileInput.click();
+            });
+        }
+
+        // Close any open modal on backdrop click or Escape key
+        document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+            backdrop.addEventListener('click', (e) => {
+                if (e.target === backdrop) {
+                    backdrop.style.display = 'none';
+                    if (backdrop.id === 'modal-share' && this.html5QrScanner) {
+                        this.html5QrScanner.stop().catch(() => {});
+                    }
+                }
+            });
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+                    if (backdrop.style.display === 'flex') {
+                        backdrop.style.display = 'none';
+                        if (backdrop.id === 'modal-share' && this.html5QrScanner) {
+                            this.html5QrScanner.stop().catch(() => {});
+                        }
+                    }
+                });
+            }
+        });
+
         // Freehand Draw Button
         const btnDraw = document.getElementById('btn-draw-task');
         const drawBanner = document.getElementById('drawing-banner');
@@ -681,30 +742,74 @@ class App {
         }
     }
 
+    clearTask() {
+        if (!this.state.turnpoints || this.state.turnpoints.length === 0) {
+            this.showToast("Task is already empty");
+            return;
+        }
+
+        if (this.taskSheet) {
+            if (this.taskSheet.focusedIndex !== null) {
+                this.taskSheet.exitFocusMode();
+            }
+            this.taskSheet.closeReverseCycle();
+        }
+
+        this.state.turnpoints = [];
+        this.updateTaskDistances(true, false);
+        this.showToast("🗑️ Task cleared");
+    }
+
     async handleFileUpload(e) {
         const file = e.target.files[0];
         if (!file) return;
 
-        const text = await file.text();
-        const filename = file.name.toLowerCase();
+        try {
+            const text = await file.text();
+            const filename = file.name.toLowerCase();
+            let parsedWaypoints = [];
+            let parsedTaskTurnpoints = null;
 
-        if (filename.endsWith('.cup')) {
-            const res = parseCup(text);
-            this.state.waypoints = res.waypoints;
-            if (res.task && res.task.turnpoints && res.task.turnpoints.length >= 2) {
-                this.state.turnpoints = res.task.turnpoints;
+            if (filename.endsWith('.cup')) {
+                const res = parseCup(text);
+                parsedWaypoints = res.waypoints || [];
+                if (res.task && res.task.turnpoints && res.task.turnpoints.length >= 2) {
+                    parsedTaskTurnpoints = res.task.turnpoints;
+                }
+            } else {
+                parsedWaypoints = parseWpt(text) || [];
             }
-        } else {
-            this.state.waypoints = parseWpt(text);
+
+            if (parsedWaypoints.length === 0) {
+                this.showToast(`⚠️ No waypoints found in ${file.name}`, 'warning');
+                return;
+            }
+
+            if (this.taskSheet) {
+                if (this.taskSheet.focusedIndex !== null) {
+                    this.taskSheet.exitFocusMode();
+                }
+                this.taskSheet.closeReverseCycle();
+            }
+
+            this.state.waypoints = parsedWaypoints;
+            this.state.turnpoints = parsedTaskTurnpoints ? parsedTaskTurnpoints : [];
+
+            this.taskHistory = [];
+            this.historyIndex = -1;
+            this.generatedSignatures.clear();
+            this.updateHistoryUI();
+
+            this.mapController.renderWaypoints(this.state.waypoints);
+            const taskMsg = parsedTaskTurnpoints ? ` and ${parsedTaskTurnpoints.length}-TP task` : '';
+            this.showToast(`Loaded ${this.state.waypoints.length} waypoints${taskMsg} from ${file.name}`);
+            this.updateTaskDistances(true, !!parsedTaskTurnpoints);
+        } catch (err) {
+            console.error('Waypoint file parse error:', err);
+            this.showToast(`⚠️ Could not read ${file.name}: ${err.message}`, 'error');
+        } finally {
+            e.target.value = '';
         }
-
-        this.taskHistory = [];
-        this.historyIndex = -1;
-        this.generatedSignatures.clear();
-
-        this.mapController.renderWaypoints(this.state.waypoints);
-        this.showToast(`Loaded ${this.state.waypoints.length} waypoints from ${file.name}`);
-        this.updateTaskDistances(true, true);
     }
 
     setLaunchWaypoint(wp) {

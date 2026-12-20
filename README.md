@@ -29,8 +29,6 @@ Designed for paragliding competition task setters and pilots with CIVL-compliant
   - Automatically searches the waypoint database for alternative waypoints whose cylinders preserve the exact route heading and touchpoint.
 - **Freehand Task Drawing**:
   - Draw a freehand path across the map to automatically snap to the nearest catalog waypoints and generate a valid task.
-- **Batch Multi-Select Operations**:
-  - Multi-select turnpoints to duplicate, reverse, lock/unlock, or batch delete.
 - **Flight Instrument QR Code & File Export**:
   - Generates compact **XCTrack Format 2** (`XCTSK:...`) QR codes for scanning from paper or screen.
   - Built-in camera QR scanner to scan tasks from other pilots or printed task sheets.
